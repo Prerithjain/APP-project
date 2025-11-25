@@ -24,7 +24,7 @@ const Signup = () => {
             return;
         }
         try {
-            await axios.post('http://localhost:8000/api/auth/signup', formData);
+            await axios.post('http://localhost:8000/api/auth/signup', formData, { withCredentials: true });
             navigate('/login');
         } catch (err) {
             setError(err.response?.data?.detail || "Signup failed");

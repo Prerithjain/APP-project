@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 import Navbar from '../components/Navbar';
+import MapComponent from '../components/MapComponent';
 
 const TripPlanner = () => {
     const [searchParams] = useSearchParams();
@@ -18,6 +19,8 @@ const TripPlanner = () => {
     const [selectedPlaces, setSelectedPlaces] = useState([]);
     const [loading, setLoading] = useState(true);
 
+    const [viewMode, setViewMode] = useState('list'); // 'list' or 'map'
+
     // Filters
     const [filters, setFilters] = useState({
         types: [],
@@ -25,13 +28,17 @@ const TripPlanner = () => {
         minRating: 0,
         maxFee: 5000,
         dslrAllowed: false,
-        bestTime: ''
+        bestTime: '',
+        activityType: '',
+        kidFriendly: false,
+        maxDuration: 10
     });
 
     const [uniqueOptions, setUniqueOptions] = useState({
         types: [],
         significance: [],
-        bestTime: []
+        bestTime: [],
+        activityTypes: []
     });
 
     // Trip Config (Initialized from URL)
@@ -52,7 +59,9 @@ const TripPlanner = () => {
     const fetchPlaces = async (city) => {
         setLoading(true);
         try {
+            console.log('Fetching places for city:', city);
             const res = await axios.get(`http://localhost:8000/api/places?city=${encodeURIComponent(city)}`);
+            console.log('Places fetched:', res.data.length);
             setPlaces(res.data);
             setFilteredPlaces(res.data);
 
@@ -60,10 +69,12 @@ const TripPlanner = () => {
             const types = [...new Set(res.data.map(p => p.Type))].filter(Boolean);
             const sigs = [...new Set(res.data.map(p => p.Significance))].filter(Boolean);
             const times = [...new Set(res.data.map(p => p.Best_Time_to_visit))].filter(Boolean);
+            const activities = [...new Set(res.data.map(p => p.Activity_Type))].filter(Boolean);
 
-            setUniqueOptions({ types, significance: sigs, bestTime: times });
+            setUniqueOptions({ types, significance: sigs, bestTime: times, activityTypes: activities });
         } catch (err) {
-            console.error(err);
+            console.error('Error fetching places:', err);
+            alert('Failed to load places. Please try again.');
         } finally {
             setLoading(false);
         }
@@ -90,6 +101,15 @@ const TripPlanner = () => {
         }
         if (filters.bestTime) {
             result = result.filter(p => p.Best_Time_to_visit === filters.bestTime);
+        }
+        if (filters.activityType) {
+            result = result.filter(p => p.Activity_Type === filters.activityType);
+        }
+        if (filters.kidFriendly) {
+            result = result.filter(p => p.Kid_Friendly === 'Yes');
+        }
+        if (filters.maxDuration < 10) {
+            result = result.filter(p => p.time_needed_to_visit_hrs <= filters.maxDuration);
         }
 
         setFilteredPlaces(result);
@@ -128,16 +148,87 @@ const TripPlanner = () => {
         }
     };
 
-    if (!cityParam) return <div className="p-8 text-center">Please select a city from the Dashboard.</div>;
+    if (!cityParam) return (
+        <div className="min-h-screen bg-white flex items-center justify-center">
+            <div className="text-center p-8">
+                <h2 className="text-2xl font-bold text-navy mb-4">No City Selected</h2>
+                <p className="text-gray-600 mb-4">Please select a city from the Dashboard.</p>
+                <a href="/dashboard" className="btn-primary">Go to Dashboard</a>
+            </div>
+        </div>
+    );
+
+    if (loading) return (
+        <div className="min-h-screen bg-white flex items-center justify-center">
+            <div className="text-center">
+                <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-teal mx-auto mb-4"></div>
+                <p className="text-xl font-bold text-navy">Loading places for {cityParam}...</p>
+                <p className="text-gray-600 mt-2">Please wait</p>
+            </div>
+        </div>
+    );
 
     return (
-        <div className="min-h-screen bg-sand">
+        <div className="min-h-screen bg-white">
             <Navbar />
 
             <div className="flex h-[calc(100vh-64px)] overflow-hidden">
                 {/* Sidebar Filters */}
                 <div className="w-80 bg-white shadow-xl overflow-y-auto p-6 flex-shrink-0 z-20">
                     <h2 className="text-xl font-bold text-navy mb-6">Filters</h2>
+
+                    {/* View Toggle */}
+                    <div className="flex bg-gray-100 p-1 rounded-lg mb-6">
+                        <button
+                            className={`flex-1 py-1 rounded-md text-sm font-bold transition-all ${viewMode === 'list' ? 'bg-white shadow text-navy' : 'text-gray-500'}`}
+                            onClick={() => setViewMode('list')}
+                        >
+                            List
+                        </button>
+                        <button
+                            className={`flex-1 py-1 rounded-md text-sm font-bold transition-all ${viewMode === 'map' ? 'bg-white shadow text-navy' : 'text-gray-500'}`}
+                            onClick={() => setViewMode('map')}
+                        >
+                            Map
+                        </button>
+                    </div>
+
+                    {/* Kid Friendly */}
+                    <div className="mb-6 flex items-center gap-2">
+                        <input
+                            type="checkbox"
+                            checked={filters.kidFriendly}
+                            onChange={e => setFilters({ ...filters, kidFriendly: e.target.checked })}
+                            className="w-5 h-5 text-teal rounded focus:ring-teal"
+                        />
+                        <label className="text-sm font-bold text-gray-700">Kid Friendly</label>
+                    </div>
+
+                    {/* Activity Type */}
+                    <div className="mb-6">
+                        <label className="block text-sm font-bold text-gray-700 mb-2">Activity Type</label>
+                        <select
+                            value={filters.activityType}
+                            onChange={e => setFilters({ ...filters, activityType: e.target.value })}
+                            className="w-full p-2 border rounded-lg text-sm"
+                        >
+                            <option value="">All Activities</option>
+                            {uniqueOptions.activityTypes.map(t => (
+                                <option key={t} value={t}>{t}</option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Max Duration */}
+                    <div className="mb-6">
+                        <label className="block text-sm font-bold text-gray-700 mb-2">Max Duration: {filters.maxDuration} hrs</label>
+                        <input
+                            type="range" min="0.5" max="10" step="0.5"
+                            value={filters.maxDuration}
+                            onChange={e => setFilters({ ...filters, maxDuration: Number(e.target.value) })}
+                            className="w-full accent-teal"
+                        />
+                    </div>
 
                     {/* Rating */}
                     <div className="mb-6">
@@ -241,6 +332,21 @@ const TripPlanner = () => {
 
                         {loading ? (
                             <div className="text-center py-20">Loading places...</div>
+                        ) : viewMode === 'map' ? (
+                            <div className="h-[600px] rounded-2xl overflow-hidden shadow-xl border-4 border-white">
+                                <MapComponent
+                                    places={filteredPlaces}
+                                    interactive={true}
+                                    style="mapbox://styles/mapbox/satellite-streets-v12"
+                                    onPlaceSelect={(place) => togglePlaceSelection(place.Name)}
+                                />
+                            </div>
+                        ) : filteredPlaces.length === 0 ? (
+                            <div className="text-center py-20 bg-white rounded-2xl shadow-lg">
+                                <div className="text-6xl mb-4">🏝️</div>
+                                <h3 className="text-2xl font-bold text-navy mb-2">No places found</h3>
+                                <p className="text-gray-600">Try adjusting your filters or select a different city</p>
+                            </div>
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                 {filteredPlaces.map((place, idx) => {
@@ -277,7 +383,7 @@ const TripPlanner = () => {
                                                     <p>⏱️ {place.time_needed_to_visit_hrs} hrs needed</p>
                                                     <p>💰 ₹{place.Entrance_Fee_INR === 0 ? 'Free' : place.Entrance_Fee_INR}</p>
                                                     <p>🗓️ Best Time: {place.Best_Time_to_visit}</p>
-                                                    {place.Establishment_Year !== 'Unknown' && <p>🏛️ Est. {place.Establishment_Year}</p>}
+                                                    {place.Kid_Friendly === 'Yes' && <p>👶 Kid Friendly</p>}
                                                 </div>
 
                                                 <button
